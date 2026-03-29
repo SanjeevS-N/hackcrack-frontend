@@ -1870,11 +1870,11 @@ function startCompetition() {
   competitionStarted = true;
   competitionEnded = false;
   // ── SYNC START TO MONGODB ──
-  fetch('https://hackcrack-backend.onrender.com/comp-state', {
+  fetch(BACKEND + '/comp-state', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ started: true, ended: false })
-  }).catch(err => console.warn('[Comp State Sync Failed]', err));
+  }).catch(() => {});
 
   // Auto-assign ALL questions to ALL users
   const allQIds = [1,2,3].flatMap(lvl => QUESTIONS[lvl].map(q => q.id));
@@ -1903,11 +1903,11 @@ function endCompetition() {
   if (!confirm('Are you sure you want to end the competition? All questions will be unassigned and all users will be logged out.')) return;
   competitionEnded = true;
   // ── SYNC END TO MONGODB ──
-  fetch('https://hackcrack-backend.onrender.com/comp-state', {
+  fetch(BACKEND + '/comp-state', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ started: true, ended: true })
-  }).catch(err => console.warn('[Comp State Sync Failed]', err));
+  }).catch(() => {});
 
   // Unassign all questions and lock all accounts
   Object.keys(USERS).forEach(u => {
@@ -2088,23 +2088,27 @@ function hideAdminLogin() {
   }
 }
 
-// ── POLL COMPETITION STATE (for competitors) ──
+// ── COMPETITION STATE POLLING ──
 let compStateInterval = null;
+const BACKEND = 'https://hackcrack-backend.onrender.com';
+
+function fetchCompState() {
+  return fetch(BACKEND + '/comp-state')
+    .then(res => res.json())
+    .then(data => {
+      competitionStarted = data.started;
+      competitionEnded = data.ended;
+      return data;
+    });
+}
 
 function startCompStatePolling() {
   if (compStateInterval) clearInterval(compStateInterval);
   compStateInterval = setInterval(() => {
-    fetch('https://hackcrack-backend.onrender.com/comp-state')
-      .then(res => res.json())
+    fetchCompState()
       .then(data => {
-        // If competition just started and we are on login screen waiting
-        if (data.started && !data.ended) {
-          competitionStarted = true;
-          competitionEnded = false;
-        }
         // If competition ended and competitor is logged in → force logout
         if (data.ended && currentUser && !isAdmin) {
-          competitionEnded = true;
           clearInterval(compStateInterval);
           stopTimer();
           document.removeEventListener('visibilitychange', handleVisibilityChange);
@@ -2116,39 +2120,34 @@ function startCompStatePolling() {
           setTimeout(() => { modal.style.display = 'none'; logout(); }, 4000);
         }
       })
-      .catch(err => console.warn('[Comp State Poll Failed]', err));
-  }, 5000); // poll every 5 seconds
+      .catch(() => {}); // silently ignore errors
+  }, 5000);
 }
 
-// Start polling immediately when page loads
-startCompStatePolling();
+// ── KEEP RENDER ALIVE (ping every 10 minutes) ──
+setInterval(() => { fetch(BACKEND + '/').catch(() => {}); }, 10 * 60 * 1000);
 
-// Also fetch initial state on page load
-fetch('https://hackcrack-backend.onrender.com/comp-state')
-  .then(res => res.json())
-  .then(data => {
-    competitionStarted = data.started;
-    competitionEnded = data.ended;
-    console.log('[Initial Comp State]', data);
-  })
-  .catch(err => console.warn('[Initial Comp State Failed]', err));
+// Fetch state and start polling on page load
+fetchCompState().catch(() => {}).finally(() => startCompStatePolling());
 
 function loginUser() {
   const u = document.getElementById('u-user').value.trim().toLowerCase();
   const p = document.getElementById('u-pass').value;
   const err = document.getElementById('u-err');
 
-  // ── FETCH FRESH COMPETITION STATE BEFORE ALLOWING LOGIN ──
-  fetch('https://hackcrack-backend.onrender.com/comp-state')
-    .then(res => res.json())
-    .then(data => {
-      competitionStarted = data.started;
-      competitionEnded = data.ended;
+  err.style.display = 'block';
+  err.style.color = 'var(--accent)';
+  err.textContent = 'Checking competition status...';
+
+  fetchCompState()
+    .then(() => {
+      err.style.color = '';
+      err.style.display = 'none';
       doLoginUser(u, p, err);
     })
     .catch(() => {
-      // If fetch fails, use current in-memory state
-      doLoginUser(u, p, err);
+      err.style.color = 'var(--red)';
+      err.textContent = 'Server is waking up, please try again in 10 seconds...';
     });
 }
 
@@ -2310,7 +2309,7 @@ function submitPersonalDetails() {
 function saveProgress() {
   if (!currentUser || isAdmin) return;
   const udata = USERS[currentUser];
-  fetch('https://hackcrack-backend.onrender.com/save-progress', {
+  fetch(BACKEND + '/save-progress', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -2325,7 +2324,7 @@ function saveProgress() {
 // ── LOAD PROGRESS FROM BACKEND ──
 function loadProgress(callback) {
   if (!currentUser || isAdmin) { callback(); return; }
-  fetch('https://hackcrack-backend.onrender.com/get-progress?username=' + currentUser)
+  fetch(BACKEND + '/get-progress?username=' + currentUser)
     .then(res => res.json())
     .then(data => {
       if (data.success) {
@@ -3114,7 +3113,7 @@ function submitAnswer(qid) {
 // USER LEADERBOARD
 // ═══════════════════════════════════════════════════
 function refreshLeaderboardFromDB() {
-  fetch('https://hackcrack-backend.onrender.com/leaderboard')
+  fetch(BACKEND + '/leaderboard')
     .then(res => res.json())
     .then(data => {
       if (data && data.length) {
