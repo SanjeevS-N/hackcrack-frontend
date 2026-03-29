@@ -2137,6 +2137,22 @@ function loginUser() {
   const u = document.getElementById('u-user').value.trim().toLowerCase();
   const p = document.getElementById('u-pass').value;
   const err = document.getElementById('u-err');
+
+  // ── FETCH FRESH COMPETITION STATE BEFORE ALLOWING LOGIN ──
+  fetch('https://hackcrack-backend.onrender.com/comp-state')
+    .then(res => res.json())
+    .then(data => {
+      competitionStarted = data.started;
+      competitionEnded = data.ended;
+      doLoginUser(u, p, err);
+    })
+    .catch(() => {
+      // If fetch fails, use current in-memory state
+      doLoginUser(u, p, err);
+    });
+}
+
+function doLoginUser(u, p, err) {
   if (!competitionStarted) {
     err.style.display = 'block';
     err.textContent = 'Competition has not started yet. Please wait for admin to start.';
