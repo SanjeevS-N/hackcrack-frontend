@@ -1285,6 +1285,8 @@ input[type="checkbox"]:checked {
         </div>
         <div class="form-group">
           <label>Password</label>
+          <input type="text" style="display:none;" name="fakeusername">
+          <input type="password" style="display:none;" name="fakepassword">
           <input type="password" id="u-pass" placeholder="••••••••" autocomplete="off">
         </div>
         <div class="err" id="u-err">Invalid credentials. Try again.</div>
@@ -1297,6 +1299,8 @@ input[type="checkbox"]:checked {
         </div>
         <div class="form-group">
           <label style="font-weight:700;color:var(--warn);letter-spacing:3px;">ADMIN SECRET KEY</label>
+          <input type="text" style="display:none;" name="fakeadmin">
+          <input type="password" style="display:none;" name="fakeadminpass">
           <input type="password" id="a-pass" placeholder="Enter admin key..." style="border-color:rgba(255,184,0,0.3);font-weight:600;" autocomplete="off">
         </div>
         <div class="err" id="a-err">Invalid admin key. Access denied.</div>
@@ -2430,14 +2434,20 @@ function enterApp() {
       if (Object.keys(udata.assignedQuestions).length === 0) {
         const allQIds = [1,2,3].flatMap(lvl => QUESTIONS[lvl].map(q => q.id));
         allQIds.forEach(qid => { udata.assignedQuestions[qid] = true; });
-        saveProgress();
+        syncUserToDB(currentUser); // save to MongoDB
       }
       showView('user-dashboard');
       renderUserDashboard();
       renderRules();
       startTimer();
       startTabWatcher();
-      startFullscreenWatcher();
+      // ── DELAY FULLSCREEN WATCHER BY 8 SECONDS ──
+      // Gives browser popup time to appear and close without triggering alarm
+      setTimeout(() => {
+        if (currentUser && !isAdmin && !gameOver) {
+          startFullscreenWatcher();
+        }
+      }, 8000);
     });
   }
 }
