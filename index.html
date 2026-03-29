@@ -1819,13 +1819,14 @@ function startHeartbeat() {
   if (heartbeatInterval) clearInterval(heartbeatInterval);
   heartbeatInterval = setInterval(() => {
     if (currentUser && !isAdmin) {
+      USERS[currentUser].lastActive = new Date();
       fetch(BACKEND + '/heartbeat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username: currentUser })
       }).catch(() => {});
     }
-  }, 30000); // every 30 seconds
+  }, 10000); // every 10 seconds
 }
 
 function stopHeartbeat() {
@@ -2199,7 +2200,7 @@ function startCompStatePolling() {
         }
       })
       .catch(() => {});
-  }, 5000);
+  }, 3000);
 }
 
 // ── KEEP RENDER ALIVE (ping every 10 minutes) ──
@@ -2683,19 +2684,19 @@ function refreshAdminData() {
     .catch(() => {});
 }
 
-// Auto-refresh admin data every 10 seconds
-setInterval(() => { if (isAdmin) refreshAdminData(); }, 10000);
+// Auto-refresh admin data every 3 seconds
+setInterval(() => { if (isAdmin) refreshAdminData(); }, 3000);
 
-// Auto-refresh leaderboard for competitors every 15 seconds
+// Auto-refresh leaderboard for competitors every 3 seconds
 setInterval(() => {
   if (currentUser && !isAdmin) {
     refreshLeaderboardFromDB();
   }
-}, 15000);
+}, 3000);
 
 function renderAdminDashboard() {
   const totalUsers = Object.keys(USERS).length;
-  const activeUsers = Object.values(USERS).filter(u => u.lastActive && (Date.now() - new Date(u.lastActive).getTime()) < 3600000).length;
+  const activeUsers = Object.values(USERS).filter(u => u.lastActive && (Date.now() - new Date(u.lastActive).getTime()) < 15000).length;
   const totalSubs = Object.values(USERS).reduce((s, u) => s + Object.keys(u.solved).length, 0);
   const totalAssigned = Object.values(USERS).reduce((s, u) => s + Object.keys(u.assignedQuestions).length, 0);
 
@@ -3024,7 +3025,7 @@ function renderAdminUsers() {
     const l1s = getSolvedByLevel(uname,1), l1a = getAssignedByLevel(uname,1);
     const l2s = getSolvedByLevel(uname,2), l2a = getAssignedByLevel(uname,2);
     const l3s = getSolvedByLevel(uname,3), l3a = getAssignedByLevel(uname,3);
-    const isOnline = udata.lastActive && (Date.now() - new Date(udata.lastActive).getTime()) < 1800000;
+    const isOnline = udata.lastActive && (Date.now() - new Date(udata.lastActive).getTime()) < 15000;
     const disqBadge = udata.disqualified === 'permanent' 
       ? '<span class="badge badge-red" style="margin-left:6px;">DISQ</span>'
       : udata.disqualified === 'pending'
