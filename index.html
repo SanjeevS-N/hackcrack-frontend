@@ -1250,6 +1250,13 @@ input[type="checkbox"]:checked {
         <div class="lpp-count">10 Qs</div>
       </div>
     </div>
+    <!-- LIVE LEADERBOARD WIDGET -->
+    <div style="margin-top:24px;border:1px solid var(--border);background:var(--panel);padding:16px;">
+      <div style="font-family:'Orbitron',monospace;font-size:9px;letter-spacing:3px;color:var(--accent);margin-bottom:12px;">● LIVE LEADERBOARD</div>
+      <div id="login-lb-widget" style="width:100%;">
+        <div style="color:var(--text3);font-size:11px;text-align:center;padding:10px;">Waiting for competition to start...</div>
+      </div>
+    </div>
   </div>
   <div class="login-right">
 
@@ -1455,6 +1462,28 @@ input[type="checkbox"]:checked {
         <table>
           <thead><tr><th>#</th><th>Competitor</th><th>Score</th><th>Solved</th><th>Level 1</th><th>Level 2</th><th>Level 3</th><th>Progress</th><th>Last Active</th></tr></thead>
           <tbody id="admin-leaderboard-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Admin Submissions Panel -->
+    <div class="panel-view" id="view-admin-submissions">
+      <div class="sec-header"><h2>Submission History</h2><div class="line"></div></div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>User</th>
+              <th>Question</th>
+              <th>Answer</th>
+              <th>Result</th>
+              <th>Points</th>
+              <th>Time</th>
+            </tr>
+          </thead>
+          <tbody id="submissions-table-body">
+            <tr><td colspan="6" style="text-align:center;color:var(--text3);">Loading...</td></tr>
+          </tbody>
         </table>
       </div>
     </div>
@@ -1812,6 +1841,154 @@ let tabSwitchCount = 0;
 let competitionStarted = false;
 let competitionEnded = false;
 const BACKEND = 'https://hackcrack-backend.onrender.com';
+const WS_URL = BACKEND.replace('https://', 'wss://').replace('http://', 'ws://');
+
+// ── WEBSOCKET CLIENT ──
+let ws = null;
+let wsReconnectTimeout = null;
+
+function connectWebSocket() {
+  if (ws && ws.readyState === WebSocket.OPEN) return;
+  try {
+    ws = new WebSocket(WS_URL);
+
+    ws.onopen = () => {
+      console.log('✅ WebSocket connected');
+      if (wsReconnectTimeout) { clearTimeout(wsReconnectTimeout); wsReconnectTimeout = null; }
+    };
+
+    ws.onmessage = (evt) => {
+      try {
+        const { event, payload } = JSON.parse(evt.data);
+        handleWSEvent(event, payload);
+      } catch(e) {}
+    };
+
+    ws.onclose = () => {
+      console.warn('⚠ WebSocket disconnected — reconnecting in 3s...');
+      wsReconnectTimeout = setTimeout(connectWebSocket, 3000);
+    };
+
+    ws.onerror = () => {
+      ws.close();
+    };
+  } catch(e) {
+    wsReconnectTimeout = setTimeout(connectWebSocket, 3000);
+  }
+}
+
+function handleWSEvent(event, payload) {
+  switch(event) {
+    case 'leaderboard':
+      // Update live leaderboard on login screen
+      renderLoginLeaderboard(payload);
+      // Update admin/user leaderboard if logged in
+      if (isAdmin) { refreshLeaderboardFromDB(); renderAdminDashboard(); renderAdminUsers(); }
+      else if (currentUser) { refreshLeaderboardFromDB(); }
+      break;
+
+    case 'competition_status':
+      competitionStarted = payload.started;
+      competitionEnded = payload.ended;
+      if (payload.started && !payload.ended && !currentUser) {
+        const errEl = document.getElementById('u-err');
+        if (errEl) {
+          errEl.style.display = 'block';
+          errEl.style.color = 'var(--accent2)';
+          errEl.textContent = '✓ Competition has started! You can now login.';
+        }
+      }
+      if (payload.ended && currentUser && !isAdmin) {
+        stopHeartbeat();
+        endSession(currentUser);
+        stopTimer();
+        const modal = document.getElementById('gameover-modal');
+        document.getElementById('gameover-title').textContent = 'COMPETITION ENDED';
+        document.getElementById('gameover-msg').textContent = 'The admin has ended the competition.';
+        document.getElementById('gameover-score').textContent = `Final Score: ${USERS[currentUser] ? USERS[currentUser].score : 0} pts`;
+        modal.style.display = 'flex';
+        setTimeout(() => { modal.style.display = 'none'; logout(); }, 4000);
+      }
+      break;
+
+    case 'activity':
+      // Update live feed in admin panel
+      if (isAdmin) {
+        const el = document.getElementById('live-activity-log');
+        if (el) {
+          const ts = new Date(payload.time).toLocaleTimeString();
+          const typeClass = payload.type === 'ok' ? 'ok' : payload.type === 'err' ? 'err' : payload.type === 'warn' ? 'warn' : '';
+          el.insertAdjacentHTML('afterbegin', `<div class="live-entry ${typeClass}"><span class="ts">[${ts}]</span><span class="msg">${payload.msg}</span></div>`);
+        }
+      }
+      break;
+
+    case 'cheat_alert':
+      if (isAdmin) {
+        refreshAdminData();
+        showNotif(`⚠ CHEAT ALERT: ${payload.username} — ${payload.reason}`, true);
+      }
+      break;
+
+    case 'cheat_decision':
+      if (payload.username && USERS[payload.username]) {
+        if (payload.decision === 'spared') {
+          USERS[payload.username].disqualified = null;
+          USERS[payload.username].locked = false;
+          USERS[payload.username].sparedOnce = true;
+        } else {
+          USERS[payload.username].disqualified = 'permanent';
+          USERS[payload.username].locked = true;
+        }
+      }
+      break;
+
+    case 'user_status':
+      if (payload.username && USERS[payload.username]) {
+        if (payload.status === 'online') {
+          USERS[payload.username].lastActive = new Date(payload.ts);
+        }
+      }
+      if (isAdmin) { renderAdminUsers(); }
+      break;
+
+    case 'live_feed':
+      if (isAdmin && payload && payload.length) {
+        const el = document.getElementById('live-activity-log');
+        if (el) {
+          el.innerHTML = payload.map(e => {
+            const ts = new Date(e.time).toLocaleTimeString();
+            const typeClass = e.type === 'ok' ? 'ok' : e.type === 'err' ? 'err' : e.type === 'warn' ? 'warn' : '';
+            return `<div class="live-entry ${typeClass}"><span class="ts">[${ts}]</span><span class="msg">${e.msg}</span></div>`;
+          }).join('');
+        }
+      }
+      break;
+
+    case 'competition_ended':
+      if (isAdmin) { renderAdminLeaderboard(); renderAdminDashboard(); }
+      break;
+  }
+}
+
+// ── LIVE LEADERBOARD ON LOGIN SCREEN ──
+function renderLoginLeaderboard(data) {
+  const el = document.getElementById('login-lb-widget');
+  if (!el || !data || !data.length) return;
+  const top5 = data.filter(u => u.score > 0).slice(0, 5);
+  if (!top5.length) { el.innerHTML = '<div style="color:var(--text3);font-size:11px;text-align:center;padding:10px;">No scores yet</div>'; return; }
+  const medals = ['🥇','🥈','🥉','4','5'];
+  const colors = ['var(--gold)','var(--silver)','var(--bronze)','var(--text2)','var(--text2)'];
+  el.innerHTML = top5.map((u, i) => `
+    <div class="llb-row ${i<3?'t'+(i+1):''}">
+      <span class="llb-rank" style="color:${colors[i]}">${medals[i]}</span>
+      <span class="llb-name">${u.username.toUpperCase()}</span>
+      <span class="llb-score">${u.score} pts</span>
+    </div>`).join('');
+}
+
+// Connect WebSocket immediately
+connectWebSocket();
 
 // ── HEARTBEAT — keeps competitor marked as ONLINE ──
 let heartbeatInterval = null;
@@ -2046,7 +2223,7 @@ function startFullscreenWatcher() {
 
 // Generate 50 users
 const USERS = {};
-for (let i = 1; i <= 50; i++) {
+for (let i = 1; i <= 70; i++) {
   const uname = `user${String(i).padStart(2,'0')}`;
   USERS[uname] = {
     password: `pass${String(i).padStart(2,'0')}`,
@@ -2206,8 +2383,8 @@ function startCompStatePolling() {
 // ── KEEP RENDER ALIVE (ping every 10 minutes) ──
 setInterval(() => { fetch(BACKEND + '/').catch(() => {}); }, 10 * 60 * 1000);
 
-// Fetch state and start polling on page load
-fetchCompState().catch(() => {}).finally(() => startCompStatePolling());
+// Fetch initial state on page load (WebSocket will handle updates after)
+fetchCompState().catch(() => {});
 
 function loginUser() {
   const u = document.getElementById('u-user').value.trim().toLowerCase();
@@ -2302,7 +2479,7 @@ function doLoginUser(u, p, err) {
 function loginAdmin() {
   const p = document.getElementById('a-pass').value;
   const err = document.getElementById('a-err');
-  if (p === 'admin123') {
+  if (p === 'adminhash@2006') {
     currentUser = 'admin';
     isAdmin = true;
     err.style.display = 'none';
@@ -2378,8 +2555,13 @@ function quitCompetition() {
   if (!currentUser || isAdmin) { logout(); return; }
   recalcScore(currentUser);
   USERS[currentUser].disqualified = 'quit';
-  syncUserToDB(currentUser);
   const finalScore = USERS[currentUser].score;
+  // ── CALL QUIT API ──
+  fetch(BACKEND + '/api/quit', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: currentUser, finalScore })
+  }).catch(() => {});
   const pd = USERS[currentUser].personalDetails || {};
   const displayName = pd.name || currentUser;
   const elapsed = Date.now() - (USERS[currentUser].loginTime || startTime);
@@ -2432,11 +2614,10 @@ function submitPersonalDetails() {
 // ── SAVE PROGRESS TO BACKEND ──
 function saveProgress() {
   if (!currentUser || isAdmin) return;
-  const udata = USERS[currentUser];
   syncUserToDB(currentUser);
 }
 
-// ── CENTRAL SYNC FUNCTION — syncs any user's data to MongoDB ──
+// ── CENTRAL SYNC FUNCTION ──
 function syncUserToDB(uname) {
   const udata = USERS[uname];
   if (!udata) return;
@@ -2452,7 +2633,8 @@ function syncUserToDB(uname) {
       locked: udata.locked || false,
       cheatCount: udata.cheatCount || 0,
       cheatFlag: udata.cheatFlag || null,
-      lastActive: udata.lastActive || null
+      lastActive: udata.lastActive || null,
+      sparedOnce: udata.sparedOnce || false
     })
   }).catch(() => {});
 }
@@ -2594,6 +2776,7 @@ function buildNav() {
     ['admin-assign','Assign', ''],
     ['admin-users','Users', ''],
     ['admin-leaderboard','Leaderboard', ''],
+    ['admin-submissions','Submissions', ''],
     ['admin-control','Control Panel', 'control-btn'],
   ];
   const userNavs = [
@@ -2612,6 +2795,7 @@ function buildNav() {
       if (id === 'admin-assign') { renderAssignUserList(''); if (selectedAssignUser) { updateAssignUserSummary(); renderAssignQList(); } }
       if (id === 'admin-users') renderAdminUsers();
       if (id === 'admin-leaderboard') refreshLeaderboardFromDB();
+      if (id === 'admin-submissions') renderAdminSubmissions();
       if (id === 'user-dashboard') renderUserDashboard();
       if (id === 'user-questions') { if (!isUserLocked()) renderUserCompetition(); }
       if (id === 'user-leaderboard') refreshLeaderboardFromDB();
@@ -2684,15 +2868,36 @@ function refreshAdminData() {
     .catch(() => {});
 }
 
-// Auto-refresh admin data every 3 seconds
-setInterval(() => { if (isAdmin) refreshAdminData(); }, 3000);
+// WebSocket handles real-time updates — keep fallback polling at 10s for reliability
+setInterval(() => { if (isAdmin) refreshAdminData(); }, 10000);
+setInterval(() => { if (currentUser && !isAdmin) refreshLeaderboardFromDB(); }, 10000);
 
-// Auto-refresh leaderboard for competitors every 3 seconds
-setInterval(() => {
-  if (currentUser && !isAdmin) {
-    refreshLeaderboardFromDB();
-  }
-}, 3000);
+// ── RENDER SUBMISSIONS HISTORY ──
+function renderAdminSubmissions() {
+  const tbody = document.getElementById('submissions-table-body');
+  if (!tbody) return;
+  tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text3);">Loading...</td></tr>';
+  fetch(BACKEND + '/api/admin/submissions')
+    .then(res => res.json())
+    .then(subs => {
+      if (!subs || !subs.length) {
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text3);">No submissions yet</td></tr>';
+        return;
+      }
+      tbody.innerHTML = subs.map(s => `
+        <tr>
+          <td style="font-family:'Orbitron',monospace;font-size:11px;">${s.username}</td>
+          <td>${s.questionId}</td>
+          <td style="color:var(--text2);font-size:11px;max-width:120px;overflow:hidden;text-overflow:ellipsis;">${s.answer}</td>
+          <td><span class="badge badge-${s.correct?'green':'red'}">${s.correct?'CORRECT':'WRONG'}</span></td>
+          <td style="color:var(--accent2);font-family:'Orbitron',monospace;">${s.points || 0}</td>
+          <td style="color:var(--text2);font-size:11px;">${timeAgo(s.submittedAt)}</td>
+        </tr>`).join('');
+    })
+    .catch(() => {
+      tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--red);">Failed to load submissions</td></tr>';
+    });
+}
 
 function renderAdminDashboard() {
   const totalUsers = Object.keys(USERS).length;
@@ -2780,35 +2985,32 @@ function adminCheatDecision(giveSpare) {
   const uname = pendingCheatReviewUser;
   document.getElementById('cheat-modal').style.display = 'none';
 
-  if (giveSpare) {
-    USERS[uname].cheatFlag.spare = true;
-    USERS[uname].disqualified = null;
-    USERS[uname].score = 0;
-    addLiveEntry(`✓ Admin gave spare chance to ${uname}. Account unblocked.`, 'ok');
-    showNotif(`✓ Spare chance granted to ${uname}. They can login again.`);
-  } else {
-    USERS[uname].cheatFlag.spare = false;
-    USERS[uname].disqualified = 'permanent';
-    USERS[uname].score = 0;
-    addLiveEntry(`✗ Admin permanently disqualified ${uname}.`, 'err');
-    showNotif(`✗ ${uname} has been permanently disqualified.`, true);
-  }
-  // ── SAVE CHEAT DECISION TO MONGODB ──
-  fetch(BACKEND + '/save-progress', {
+  const action = giveSpare ? 'reject' : 'approve';
+  // ── CALL CHEAT REVIEW API ──
+  fetch(BACKEND + '/api/admin/cheat-review', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      username: uname,
-      assignedQuestions: USERS[uname].assignedQuestions || {},
-      solved: USERS[uname].solved || {},
-      score: USERS[uname].score || 0,
-      disqualified: USERS[uname].disqualified || null
-    })
+    body: JSON.stringify({ username: uname, action })
+  }).then(res => res.json()).then(data => {
+    if (giveSpare) {
+      USERS[uname].disqualified = null;
+      USERS[uname].locked = false;
+      USERS[uname].cheatFlag = null;
+      USERS[uname].sparedOnce = true;
+      addLiveEntry(`✓ Admin gave spare chance to ${uname}. Account unblocked.`, 'ok');
+      showNotif(`✓ Spare chance granted to ${uname}. They can login again.`);
+    } else {
+      USERS[uname].disqualified = 'permanent';
+      USERS[uname].locked = true;
+      USERS[uname].score = 0;
+      addLiveEntry(`✗ Admin permanently disqualified ${uname}.`, 'err');
+      showNotif(`✗ ${uname} has been permanently disqualified.`, true);
+    }
+    renderAdminDashboard();
+    renderAdminUsers();
+    renderAdminLeaderboard();
   }).catch(() => {});
   pendingCheatReviewUser = null;
-  renderAdminDashboard();
-  renderAdminUsers();
-  renderAdminLeaderboard();
 }
 
 // ═══════════════════════════════════════════════════
@@ -3059,7 +3261,12 @@ function quickResetUser(uname) {
   USERS[uname].disqualified = null;
   USERS[uname].cheatCount = 0;
   USERS[uname].cheatFlag = null;
-  syncUserToDB(uname);
+  USERS[uname].sparedOnce = false;
+  fetch(BACKEND + '/api/admin/reset-user', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: uname })
+  }).catch(() => {});
   showNotif(`↺ Reset complete for ${uname}`);
   renderAdminUsers();
   renderAdminLeaderboard();
@@ -3293,6 +3500,18 @@ function submitAnswer(qid) {
     udata.lastActive = new Date();
     SUBMISSIONS.unshift({ user: currentUser, qid, correct, time: new Date() });
     saveProgress(); // ── SAVE PROGRESS TO MONGODB ──
+    // ── ALSO SAVE SUBMISSION TO MONGODB ──
+    fetch(BACKEND + '/api/submit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: currentUser,
+        questionId: qid,
+        answer: answer,
+        correct: correct,
+        points: correct ? q.points : 0
+      })
+    }).catch(() => {});
   }
 
   if (correct) {
@@ -3619,14 +3838,23 @@ function triggerGameOver(title, reason, isCheating) {
     if (udata.cheatCount === undefined) udata.cheatCount = 0;
     udata.cheatCount++;
     udata.score = 0;
-    udata.disqualified = 'pending';
-    udata.cheatFlag = { reason, time: new Date(), spare: null };
-    syncUserToDB(currentUser); // ── SYNC CHEAT TO MONGODB ──
-    addLiveEntryDB(`⚠ ${currentUser} caught cheating: ${reason}`, 'err');
+    udata.disqualified = udata.sparedOnce ? 'permanent' : 'pending';
+    udata.cheatFlag = { reason, time: new Date(), spare: udata.sparedOnce ? false : null };
+    // ── CALL CHEAT API ──
+    fetch(BACKEND + '/api/cheat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: currentUser, reason })
+    }).catch(() => {});
   } else {
     udata.disqualified = 'gameover';
-    syncUserToDB(currentUser);
-    addLiveEntryDB(`${currentUser} game over: ${reason}`, 'warn');
+    const finalScore = udata.score;
+    // ── CALL GAMEOVER API ──
+    fetch(BACKEND + '/api/gameover', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: currentUser, finalScore })
+    }).catch(() => {});
   }
 
   // Lock ALL inputs immediately
