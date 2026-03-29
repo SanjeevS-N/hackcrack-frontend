@@ -1869,6 +1869,12 @@ function renderLiveFeed() {
 function startCompetition() {
   competitionStarted = true;
   competitionEnded = false;
+  // ── SYNC START TO MONGODB ──
+  fetch('https://hackcrack-backend.onrender.com/comp-state', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ started: true, ended: false })
+  }).catch(err => console.warn('[Comp State Sync Failed]', err));
 
   // Auto-assign ALL questions to ALL users
   const allQIds = [1,2,3].flatMap(lvl => QUESTIONS[lvl].map(q => q.id));
@@ -1896,6 +1902,12 @@ function startCompetition() {
 function endCompetition() {
   if (!confirm('Are you sure you want to end the competition? All questions will be unassigned and all users will be logged out.')) return;
   competitionEnded = true;
+  // ── SYNC END TO MONGODB ──
+  fetch('https://hackcrack-backend.onrender.com/comp-state', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ started: true, ended: true })
+  }).catch(err => console.warn('[Comp State Sync Failed]', err));
 
   // Unassign all questions and lock all accounts
   Object.keys(USERS).forEach(u => {
@@ -2075,6 +2087,51 @@ function hideAdminLogin() {
     showFsGate();
   }
 }
+
+// ── POLL COMPETITION STATE (for competitors) ──
+let compStateInterval = null;
+
+function startCompStatePolling() {
+  if (compStateInterval) clearInterval(compStateInterval);
+  compStateInterval = setInterval(() => {
+    fetch('https://hackcrack-backend.onrender.com/comp-state')
+      .then(res => res.json())
+      .then(data => {
+        // If competition just started and we are on login screen waiting
+        if (data.started && !data.ended) {
+          competitionStarted = true;
+          competitionEnded = false;
+        }
+        // If competition ended and competitor is logged in → force logout
+        if (data.ended && currentUser && !isAdmin) {
+          competitionEnded = true;
+          clearInterval(compStateInterval);
+          stopTimer();
+          document.removeEventListener('visibilitychange', handleVisibilityChange);
+          const modal = document.getElementById('gameover-modal');
+          document.getElementById('gameover-title').textContent = 'COMPETITION ENDED';
+          document.getElementById('gameover-msg').textContent = 'The admin has ended the competition.';
+          document.getElementById('gameover-score').textContent = `Final Score: ${USERS[currentUser] ? USERS[currentUser].score : 0} pts`;
+          modal.style.display = 'flex';
+          setTimeout(() => { modal.style.display = 'none'; logout(); }, 4000);
+        }
+      })
+      .catch(err => console.warn('[Comp State Poll Failed]', err));
+  }, 5000); // poll every 5 seconds
+}
+
+// Start polling immediately when page loads
+startCompStatePolling();
+
+// Also fetch initial state on page load
+fetch('https://hackcrack-backend.onrender.com/comp-state')
+  .then(res => res.json())
+  .then(data => {
+    competitionStarted = data.started;
+    competitionEnded = data.ended;
+    console.log('[Initial Comp State]', data);
+  })
+  .catch(err => console.warn('[Initial Comp State Failed]', err));
 
 function loginUser() {
   const u = document.getElementById('u-user').value.trim().toLowerCase();
