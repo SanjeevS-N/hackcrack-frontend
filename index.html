@@ -1285,7 +1285,7 @@ input[type="checkbox"]:checked {
         </div>
         <div class="form-group">
           <label>Password</label>
-          <input type="password" id="u-pass" placeholder="••••••••" autocomplete="new-password">
+          <input type="password" id="u-pass" placeholder="••••••••" autocomplete="off">
         </div>
         <div class="err" id="u-err">Invalid credentials. Try again.</div>
         <button class="btn login-btn" onclick="loginUser()">ENTER COMPETITION →</button>
@@ -2218,8 +2218,39 @@ function loginAdmin() {
     currentUser = 'admin';
     isAdmin = true;
     err.style.display = 'none';
-    enterApp();
-  } else { err.style.display = 'block'; }
+    // ── LOAD ALL USERS FROM MONGODB FOR ADMIN ──
+    err.style.display = 'block';
+    err.style.color = 'var(--accent)';
+    err.textContent = 'Loading competition data...';
+    fetch(BACKEND + '/all-users')
+      .then(res => res.json())
+      .then(data => {
+        if (data.success && data.users) {
+          data.users.forEach(u => {
+            if (USERS[u.username]) {
+              USERS[u.username].score = u.score || 0;
+              USERS[u.username].solved = u.solved || {};
+              USERS[u.username].assignedQuestions = u.assignedQuestions || {};
+              USERS[u.username].disqualified = u.disqualified || null;
+              USERS[u.username].locked = u.locked || false;
+              USERS[u.username].lastActive = u.lastActive || null;
+            }
+          });
+        }
+        err.style.display = 'none';
+        err.style.color = '';
+        enterApp();
+      })
+      .catch(() => {
+        err.style.display = 'none';
+        err.style.color = '';
+        enterApp();
+      });
+  } else { 
+    err.style.display = 'block';
+    err.style.color = '';
+    err.textContent = 'Invalid admin key.';
+  }
 }
 
 function logout() {
@@ -2490,6 +2521,33 @@ function showView(id) {
 // ═══════════════════════════════════════════════════
 // ADMIN DASHBOARD
 // ═══════════════════════════════════════════════════
+function refreshAdminData() {
+  if (!isAdmin) return;
+  fetch(BACKEND + '/all-users')
+    .then(res => res.json())
+    .then(data => {
+      if (data.success && data.users) {
+        data.users.forEach(u => {
+          if (USERS[u.username]) {
+            USERS[u.username].score = u.score || 0;
+            USERS[u.username].solved = u.solved || {};
+            USERS[u.username].assignedQuestions = u.assignedQuestions || {};
+            USERS[u.username].disqualified = u.disqualified || null;
+            USERS[u.username].locked = u.locked || false;
+            USERS[u.username].lastActive = u.lastActive || null;
+          }
+        });
+        renderAdminDashboard();
+        renderAdminUsers();
+        renderAdminLeaderboard();
+      }
+    })
+    .catch(() => {});
+}
+
+// Auto-refresh admin data every 10 seconds
+setInterval(() => { if (isAdmin) refreshAdminData(); }, 10000);
+
 function renderAdminDashboard() {
   const totalUsers = Object.keys(USERS).length;
   const activeUsers = Object.values(USERS).filter(u => u.lastActive && (Date.now() - new Date(u.lastActive).getTime()) < 3600000).length;
