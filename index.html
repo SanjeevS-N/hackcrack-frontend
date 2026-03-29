@@ -1285,9 +1285,7 @@ input[type="checkbox"]:checked {
         </div>
         <div class="form-group">
           <label>Password</label>
-          <input type="text" style="display:none;" name="fakeusername">
-          <input type="password" style="display:none;" name="fakepassword">
-          <input type="password" id="u-pass" placeholder="••••••••" autocomplete="off">
+          <input type="text" id="u-pass" placeholder="••••••••" autocomplete="off" style="-webkit-text-security:disc;font-family:monospace;" onpaste="return false;">
         </div>
         <div class="err" id="u-err">Invalid credentials. Try again.</div>
         <button class="btn login-btn" onclick="loginUser()">ENTER COMPETITION →</button>
@@ -1299,9 +1297,7 @@ input[type="checkbox"]:checked {
         </div>
         <div class="form-group">
           <label style="font-weight:700;color:var(--warn);letter-spacing:3px;">ADMIN SECRET KEY</label>
-          <input type="text" style="display:none;" name="fakeadmin">
-          <input type="password" style="display:none;" name="fakeadminpass">
-          <input type="password" id="a-pass" placeholder="Enter admin key..." style="border-color:rgba(255,184,0,0.3);font-weight:600;" autocomplete="off">
+          <input type="text" id="a-pass" placeholder="Enter admin key..." style="border-color:rgba(255,184,0,0.3);font-weight:600;-webkit-text-security:disc;font-family:monospace;" autocomplete="off" onpaste="return false;">
         </div>
         <div class="err" id="a-err">Invalid admin key. Access denied.</div>
         <button class="btn btn-warn login-btn" onclick="loginAdmin()" style="font-weight:700;border-width:2px;letter-spacing:4px;">⚡ ADMIN ACCESS →</button>
