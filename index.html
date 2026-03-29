@@ -1811,6 +1811,7 @@ let tabSwitchCount = 0;
 // Competition state
 let competitionStarted = false;
 let competitionEnded = false;
+const BACKEND = 'https://hackcrack-backend.onrender.com';
 const liveActivityLog = [];
 
 // ─── AUDIO SOUNDS ───
@@ -2090,7 +2091,6 @@ function hideAdminLogin() {
 
 // ── COMPETITION STATE POLLING ──
 let compStateInterval = null;
-const BACKEND = 'https://hackcrack-backend.onrender.com';
 
 function fetchCompState() {
   return fetch(BACKEND + '/comp-state')
