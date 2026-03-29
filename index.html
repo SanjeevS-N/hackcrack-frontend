@@ -1297,7 +1297,7 @@ input[type="checkbox"]:checked {
         </div>
         <div class="form-group">
           <label style="font-weight:700;color:var(--warn);letter-spacing:3px;">ADMIN SECRET KEY</label>
-          <input type="password" id="a-pass" placeholder="Enter admin key..." style="border-color:rgba(255,184,0,0.3);font-weight:600;" autocomplete="new-password">
+          <input type="password" id="a-pass" placeholder="Enter admin key..." style="border-color:rgba(255,184,0,0.3);font-weight:600;" autocomplete="off">
         </div>
         <div class="err" id="a-err">Invalid admin key. Access denied.</div>
         <button class="btn btn-warn login-btn" onclick="loginAdmin()" style="font-weight:700;border-width:2px;letter-spacing:4px;">⚡ ADMIN ACCESS →</button>
@@ -1964,15 +1964,27 @@ function endCompetition() {
 
 // ─── FULLSCREEN WATCHER ───
 let fullscreenWarningShown = false;
+let fullscreenCheckTimeout = null;
 function startFullscreenWatcher() {
   const checkFullscreen = () => {
     if (!currentUser || isAdmin || gameOver) return;
     const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement);
     const isSmall = window.innerWidth < window.screen.width * 0.85 || window.innerHeight < window.screen.height * 0.85;
     if ((!isFs || isSmall) && !gameOver) {
-      // Exited fullscreen during competition — treat as cheating
-      addLiveEntry(`⚠ ${currentUser} exited fullscreen! (Cheating detected)`, 'warn');
-      triggerCheatBuzzer('DISQUALIFIED', 'You exited fullscreen during the competition. This is not allowed.', true);
+      // Wait 3 seconds before triggering — avoids false alarm from browser popups
+      if (fullscreenCheckTimeout) clearTimeout(fullscreenCheckTimeout);
+      fullscreenCheckTimeout = setTimeout(() => {
+        if (!currentUser || isAdmin || gameOver) return;
+        const stillNotFs = !!(document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement);
+        const stillSmall = window.innerWidth < window.screen.width * 0.85 || window.innerHeight < window.screen.height * 0.85;
+        if ((!stillNotFs || stillSmall) && !gameOver) {
+          addLiveEntry(`⚠ ${currentUser} exited fullscreen! (Cheating detected)`, 'warn');
+          triggerCheatBuzzer('DISQUALIFIED', 'You exited fullscreen during the competition. This is not allowed.', true);
+        }
+      }, 3000);
+    } else {
+      // Back in fullscreen — cancel any pending check
+      if (fullscreenCheckTimeout) clearTimeout(fullscreenCheckTimeout);
     }
   };
   document.addEventListener('fullscreenchange', checkFullscreen);
@@ -2286,6 +2298,7 @@ function quitCompetition() {
   if (!currentUser || isAdmin) { logout(); return; }
   recalcScore(currentUser);
   USERS[currentUser].disqualified = 'quit';
+  syncUserToDB(currentUser);
   const finalScore = USERS[currentUser].score;
   const pd = USERS[currentUser].personalDetails || {};
   const displayName = pd.name || currentUser;
@@ -2340,16 +2353,25 @@ function submitPersonalDetails() {
 function saveProgress() {
   if (!currentUser || isAdmin) return;
   const udata = USERS[currentUser];
+  syncUserToDB(currentUser);
+}
+
+// ── CENTRAL SYNC FUNCTION — syncs any user's data to MongoDB ──
+function syncUserToDB(uname) {
+  const udata = USERS[uname];
+  if (!udata) return;
   fetch(BACKEND + '/save-progress', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      username: currentUser,
+      username: uname,
       assignedQuestions: udata.assignedQuestions || {},
       solved: udata.solved || {},
-      score: udata.score || 0
+      score: udata.score || 0,
+      disqualified: udata.disqualified || null,
+      locked: udata.locked || false
     })
-  }).catch(err => console.warn('[Save Progress Failed]', err));
+  }).catch(() => {});
 }
 
 // ── LOAD PROGRESS FROM BACKEND ──
@@ -2636,8 +2658,8 @@ function adminCheatDecision(giveSpare) {
 
   if (giveSpare) {
     USERS[uname].cheatFlag.spare = true;
-    USERS[uname].disqualified = null; // cleared — user can login again
-    USERS[uname].score = 0; // score stays reset but they can re-compete
+    USERS[uname].disqualified = null;
+    USERS[uname].score = 0;
     addLiveEntry(`✓ Admin gave spare chance to ${uname}. Account unblocked.`, 'ok');
     showNotif(`✓ Spare chance granted to ${uname}. They can login again.`);
   } else {
@@ -2647,6 +2669,18 @@ function adminCheatDecision(giveSpare) {
     addLiveEntry(`✗ Admin permanently disqualified ${uname}.`, 'err');
     showNotif(`✗ ${uname} has been permanently disqualified.`, true);
   }
+  // ── SAVE CHEAT DECISION TO MONGODB ──
+  fetch(BACKEND + '/save-progress', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      username: uname,
+      assignedQuestions: USERS[uname].assignedQuestions || {},
+      solved: USERS[uname].solved || {},
+      score: USERS[uname].score || 0,
+      disqualified: USERS[uname].disqualified || null
+    })
+  }).catch(() => {});
   pendingCheatReviewUser = null;
   renderAdminDashboard();
   renderAdminUsers();
@@ -2798,6 +2832,7 @@ function toggleSingleUserQ(uname, qid, activate) {
   } else {
     delete USERS[uname].assignedQuestions[qid];
   }
+  syncUserToDB(uname);
   const q = findQ(qid);
   showNotif(`${activate ? '✓ Assigned' : '✗ Removed'} "${q.title}" ${activate ? 'to' : 'from'} ${uname}`);
   updateAssignUserSummary();
@@ -2811,6 +2846,7 @@ function assignAllLevel() {
   QUESTIONS[currentAssignLevel].forEach(q => {
     USERS[selectedAssignUser].assignedQuestions[q.id] = true;
   });
+  syncUserToDB(selectedAssignUser);
   showNotif(`✓ Assigned all Level ${currentAssignLevel} questions to ${selectedAssignUser}`);
   updateAssignUserSummary();
   renderAssignQList();
@@ -2823,6 +2859,7 @@ function removeAllLevel() {
   QUESTIONS[currentAssignLevel].forEach(q => {
     delete USERS[selectedAssignUser].assignedQuestions[q.id];
   });
+  syncUserToDB(selectedAssignUser);
   showNotif(`✗ Removed all Level ${currentAssignLevel} questions from ${selectedAssignUser}`);
   updateAssignUserSummary();
   renderAssignQList();
@@ -2842,6 +2879,7 @@ function resetUserData() {
   USERS[uname].disqualified = null;
   USERS[uname].cheatCount = 0;
   USERS[uname].cheatFlag = null;
+  syncUserToDB(uname);
   showNotif(`↺ Reset complete for ${uname}`);
   updateAssignUserSummary();
   renderAssignQList();
@@ -2897,6 +2935,7 @@ function quickResetUser(uname) {
   USERS[uname].disqualified = null;
   USERS[uname].cheatCount = 0;
   USERS[uname].cheatFlag = null;
+  syncUserToDB(uname);
   showNotif(`↺ Reset complete for ${uname}`);
   renderAdminUsers();
   renderAdminLeaderboard();
@@ -3502,7 +3541,16 @@ function executeReset() {
     USERS[uname].disqualified = null;
     USERS[uname].cheatCount = 0;
     USERS[uname].cheatFlag = null;
+    syncUserToDB(uname); // ── SYNC EACH USER RESET TO MONGODB ──
   });
+  // ── RESET COMPETITION STATE IN MONGODB ──
+  fetch(BACKEND + '/comp-state', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ started: false, ended: false })
+  }).catch(() => {});
+  competitionStarted = false;
+  competitionEnded = false;
   SUBMISSIONS.length = 0;
   closeResetModal();
   renderAdminDashboard();
