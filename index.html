@@ -1889,6 +1889,9 @@ function startCompetition() {
   document.getElementById('comp-status-label').style.color = 'var(--accent2)';
   document.getElementById('start-comp-btn').disabled = true;
   document.getElementById('start-comp-btn').style.opacity = '0.5';
+  // Re-enable end button
+  document.getElementById('end-comp-btn').disabled = false;
+  document.getElementById('end-comp-btn').style.opacity = '1';
   document.getElementById('live-feed-section').style.display = 'block';
   addLiveEntry(`🚀 Competition started! All ${allQIds.length} questions auto-assigned to ${totalAssigned} users.`, 'ok');
   showNotif(`✓ Competition started! ${allQIds.length} questions assigned to all ${totalAssigned} users.`);
@@ -1920,6 +1923,9 @@ function endCompetition() {
   document.getElementById('comp-status-label').style.color = 'var(--red)';
   document.getElementById('end-comp-btn').disabled = true;
   document.getElementById('end-comp-btn').style.opacity = '0.5';
+  // Re-enable start button so admin can restart competition
+  document.getElementById('start-comp-btn').disabled = false;
+  document.getElementById('start-comp-btn').style.opacity = '1';
   addLiveEntry('🏁 Competition ended. All questions unassigned. All accounts locked.', 'warn');
   showNotif('Competition ended. All users logged out.');
 
@@ -3566,6 +3572,15 @@ function executeReset() {
   buildUserSelectList();
   document.getElementById('assign-right-empty').style.display = 'block';
   document.getElementById('assign-right-content').style.display = 'none';
+  // Re-enable both buttons after reset
+  const startBtn = document.getElementById('start-comp-btn');
+  const endBtn = document.getElementById('end-comp-btn');
+  if (startBtn) { startBtn.disabled = false; startBtn.style.opacity = '1'; }
+  if (endBtn) { endBtn.disabled = false; endBtn.style.opacity = '1'; }
+  document.getElementById('comp-status-label').textContent = 'IDLE';
+  document.getElementById('comp-status-label').style.color = '';
+  document.getElementById('live-feed-section').style.display = 'none';
+  document.getElementById('winners-section').style.display = 'none';
   showNotif('All competition data has been reset.');
 }
 
