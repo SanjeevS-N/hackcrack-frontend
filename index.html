@@ -1852,6 +1852,7 @@ function playBuzzer() {
 
 // ─── LIVE FEED ───
 function addLiveEntry(msg, type='info') {
+  addLiveEntryDB(msg, type); // ── SYNC LIVE FEED TO MONGODB ──
   const now = new Date();
   const ts = now.toLocaleTimeString('en-IN', {hour:'2-digit',minute:'2-digit',second:'2-digit'});
   liveActivityLog.unshift({ msg, type, ts });
@@ -2205,6 +2206,7 @@ function doLoginUser(u, p, err) {
     isAdmin = false;
     USERS[u].loginTime = Date.now();
     USERS[u].lastActive = new Date();
+    syncUserToDB(u); // sync lastActive to MongoDB
     startTime = Date.now();
     err.style.display = 'none';
     err.textContent = 'Invalid credentials. Try again.';
@@ -2252,6 +2254,8 @@ function loginAdmin() {
               USERS[u.username].disqualified = u.disqualified || null;
               USERS[u.username].locked = u.locked || false;
               USERS[u.username].lastActive = u.lastActive || null;
+              USERS[u.username].cheatCount = u.cheatCount || 0;
+              USERS[u.username].cheatFlag = u.cheatFlag || null;
             }
           });
         }
@@ -2375,8 +2379,20 @@ function syncUserToDB(uname) {
       solved: udata.solved || {},
       score: udata.score || 0,
       disqualified: udata.disqualified || null,
-      locked: udata.locked || false
+      locked: udata.locked || false,
+      cheatCount: udata.cheatCount || 0,
+      cheatFlag: udata.cheatFlag || null,
+      lastActive: udata.lastActive || null
     })
+  }).catch(() => {});
+}
+
+// ── ADD LIVE FEED ENTRY TO MONGODB ──
+function addLiveEntryDB(msg, type) {
+  fetch(BACKEND + '/live-feed', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ msg, type: type || 'info' })
   }).catch(() => {});
 }
 
@@ -2557,6 +2573,7 @@ function showView(id) {
 // ═══════════════════════════════════════════════════
 function refreshAdminData() {
   if (!isAdmin) return;
+  // Fetch users data
   fetch(BACKEND + '/all-users')
     .then(res => res.json())
     .then(data => {
@@ -2569,11 +2586,29 @@ function refreshAdminData() {
             USERS[u.username].disqualified = u.disqualified || null;
             USERS[u.username].locked = u.locked || false;
             USERS[u.username].lastActive = u.lastActive || null;
+            USERS[u.username].cheatCount = u.cheatCount || 0;
+            USERS[u.username].cheatFlag = u.cheatFlag || null;
           }
         });
         renderAdminDashboard();
         renderAdminUsers();
         renderAdminLeaderboard();
+      }
+    })
+    .catch(() => {});
+
+  // Fetch live feed from MongoDB
+  fetch(BACKEND + '/live-feed')
+    .then(res => res.json())
+    .then(entries => {
+      if (entries && entries.length) {
+        const el = document.getElementById('live-activity-log');
+        if (!el) return;
+        el.innerHTML = entries.map(e => {
+          const ts = new Date(e.time).toLocaleTimeString();
+          const typeClass = e.type === 'ok' ? 'ok' : e.type === 'err' ? 'err' : e.type === 'warn' ? 'warn' : '';
+          return `<div class="live-entry ${typeClass}"><span class="ts">[${ts}]</span><span class="msg">${e.msg}</span></div>`;
+        }).join('');
       }
     })
     .catch(() => {});
@@ -3506,12 +3541,15 @@ function triggerGameOver(title, reason, isCheating) {
   if (isCheating) {
     if (udata.cheatCount === undefined) udata.cheatCount = 0;
     udata.cheatCount++;
-    // Any cheating = immediate pending block. Admin must approve before they can login again.
     udata.score = 0;
     udata.disqualified = 'pending';
     udata.cheatFlag = { reason, time: new Date(), spare: null };
+    syncUserToDB(currentUser); // ── SYNC CHEAT TO MONGODB ──
+    addLiveEntryDB(`⚠ ${currentUser} caught cheating: ${reason}`, 'err');
   } else {
     udata.disqualified = 'gameover';
+    syncUserToDB(currentUser);
+    addLiveEntryDB(`${currentUser} game over: ${reason}`, 'warn');
   }
 
   // Lock ALL inputs immediately
