@@ -1228,7 +1228,7 @@ input[type="checkbox"]:checked {
       <div class="login-info-item"><span class="info-dot"></span>3 Levels · 30 Questions</div>
       <div class="login-info-item"><span class="info-dot green"></span>C + Python Challenges</div>
       <div class="login-info-item"><span class="info-dot gold"></span>Top 3 Win Rewards</div>
-      <div class="login-info-item"><span class="info-dot red"></span>30 Minute Time Limit</div>
+      <div class="login-info-item"><span class="info-dot red"></span>1 Hour Time Limit</div>
     </div>
     <div class="login-points-preview">
       <div class="lpp-card blue">
@@ -1325,6 +1325,17 @@ input[type="checkbox"]:checked {
     <div class="topbar-brand">HACK<span>&amp;</span>CRACK</div>
     <div class="topbar-nav" id="nav-btns"></div>
     <div class="topbar-right">
+      <!-- FIX #9: WebSocket connection status indicator -->
+      <div style="display:flex;align-items:center;gap:6px;" id="ws-status-wrap">
+        <div id="ws-status-dot" style="width:8px;height:8px;border-radius:50%;background:var(--text3);flex-shrink:0;"></div>
+        <span id="ws-status-label" style="font-size:10px;letter-spacing:1px;color:var(--text3);">CONNECTING...</span>
+      </div>
+      <!-- FIX #15: admin online count (only shown for admin) -->
+      <div id="admin-online-wrap" style="display:none;align-items:center;gap:6px;background:var(--bg3);border:1px solid var(--border);padding:4px 10px;">
+        <div style="width:7px;height:7px;border-radius:50%;background:var(--accent2);box-shadow:0 0 5px var(--accent2);"></div>
+        <span style="font-size:10px;color:var(--text2);letter-spacing:1px;">ONLINE:</span>
+        <span id="admin-online-count" style="font-family:'Orbitron',monospace;font-size:11px;color:var(--accent2);">0</span>
+      </div>
       <div class="user-badge">
         <div class="dot"></div>
         <span id="current-user-label"></span>
@@ -1529,8 +1540,8 @@ input[type="checkbox"]:checked {
           <div class="sec-header"><h2>Competition Timer</h2><div class="line"></div></div>
           <div style="background:var(--panel);border:1px solid var(--border);padding:24px;text-align:center;">
             <div style="color:var(--text2);font-size:10px;letter-spacing:2px;text-transform:uppercase;margin-bottom:6px;">TIME REMAINING</div>
-            <div class="timer-display" id="user-timer">30:00</div>
-            <div style="margin-top:10px;color:var(--text3);font-size:10px;letter-spacing:1px;">OUT OF 30:00 TOTAL</div>
+            <div class="timer-display" id="user-timer">60:00</div>
+            <div style="margin-top:10px;color:var(--text3);font-size:10px;letter-spacing:1px;">OUT OF 60:00 TOTAL</div>
             <div style="margin-top:14px;height:4px;background:var(--bg3);">
               <div id="timer-bar" style="height:100%;width:100%;background:var(--accent2);transition:width 1s linear;"></div>
             </div>
@@ -1568,7 +1579,7 @@ input[type="checkbox"]:checked {
             <div class="rules-side-card">
               <h4>Quick Reference</h4>
               <div style="display:flex;flex-direction:column;gap:10px;">
-                <div style="display:flex;gap:10px;align-items:center;font-size:12px;"><span style="color:var(--accent);font-family:'Orbitron',monospace;">30:00</span><span style="color:var(--text2);">Total time limit</span></div>
+                <div style="display:flex;gap:10px;align-items:center;font-size:12px;"><span style="color:var(--accent);font-family:'Orbitron',monospace;">60:00</span><span style="color:var(--text2);">Total time limit</span></div>
                 <div style="display:flex;gap:10px;align-items:center;font-size:12px;"><span style="color:var(--red);font-family:'Orbitron',monospace;">5</span><span style="color:var(--text2);">Max wrong answers</span></div>
                 <div style="display:flex;gap:10px;align-items:center;font-size:12px;"><span style="color:var(--accent2);font-family:'Orbitron',monospace;">30</span><span style="color:var(--text2);">Total questions</span></div>
                 <div style="display:flex;gap:10px;align-items:center;font-size:12px;"><span style="color:var(--gold);font-family:'Orbitron',monospace;">3</span><span style="color:var(--text2);">Winners get rewards</span></div>
@@ -1636,7 +1647,7 @@ input[type="checkbox"]:checked {
           <div class="rules-side-card">
             <h4>Quick Reference</h4>
             <div style="display:flex;flex-direction:column;gap:10px;">
-              <div style="display:flex;gap:10px;align-items:center;font-size:12px;"><span style="color:var(--accent);font-family:'Orbitron',monospace;">30:00</span><span style="color:var(--text2);">Total time limit</span></div>
+              <div style="display:flex;gap:10px;align-items:center;font-size:12px;"><span style="color:var(--accent);font-family:'Orbitron',monospace;">60:00</span><span style="color:var(--text2);">Total time limit</span></div>
               <div style="display:flex;gap:10px;align-items:center;font-size:12px;"><span style="color:var(--red);font-family:'Orbitron',monospace;">5</span><span style="color:var(--text2);">Max wrong answers</span></div>
               <div style="display:flex;gap:10px;align-items:center;font-size:12px;"><span style="color:var(--accent2);font-family:'Orbitron',monospace;">35</span><span style="color:var(--text2);">Total questions</span></div>
               <div style="display:flex;gap:10px;align-items:center;font-size:12px;"><span style="color:var(--gold);font-family:'Orbitron',monospace;">3</span><span style="color:var(--text2);">Winners get rewards</span></div>
@@ -1831,7 +1842,7 @@ let currentAssignLevel = 1;
 let currentUserLevel = 1;
 let timerInterval = null;
 let startTime = Date.now();
-const TOTAL_TIME_MS = 30 * 60 * 1000;
+const TOTAL_TIME_MS = 60 * 60 * 1000;
 
 let wrongAnswers = 0;
 let gameOver = false;
@@ -1849,12 +1860,16 @@ let wsReconnectTimeout = null;
 
 function connectWebSocket() {
   if (ws && ws.readyState === WebSocket.OPEN) return;
+  updateWsStatus('connecting');
   try {
     ws = new WebSocket(WS_URL);
 
     ws.onopen = () => {
       console.log('✅ WebSocket connected');
+      updateWsStatus('connected');
       if (wsReconnectTimeout) { clearTimeout(wsReconnectTimeout); wsReconnectTimeout = null; }
+      // FIX #5: Stop polling now that WS is connected
+      if (compStateInterval) { clearInterval(compStateInterval); compStateInterval = null; }
     };
 
     ws.onmessage = (evt) => {
@@ -1866,14 +1881,40 @@ function connectWebSocket() {
 
     ws.onclose = () => {
       console.warn('⚠ WebSocket disconnected — reconnecting in 3s...');
+      updateWsStatus('reconnecting');
       wsReconnectTimeout = setTimeout(connectWebSocket, 3000);
     };
 
     ws.onerror = () => {
+      updateWsStatus('reconnecting');
       ws.close();
     };
   } catch(e) {
+    updateWsStatus('reconnecting');
     wsReconnectTimeout = setTimeout(connectWebSocket, 3000);
+  }
+}
+
+// FIX #9: WS connection status indicator
+function updateWsStatus(status) {
+  const dot = document.getElementById('ws-status-dot');
+  const label = document.getElementById('ws-status-label');
+  if (!dot || !label) return;
+  if (status === 'connected') {
+    dot.style.background = 'var(--accent2)';
+    dot.style.boxShadow = '0 0 6px var(--accent2)';
+    label.textContent = 'LIVE';
+    label.style.color = 'var(--accent2)';
+  } else if (status === 'reconnecting') {
+    dot.style.background = 'var(--warn)';
+    dot.style.boxShadow = '0 0 6px var(--warn)';
+    label.textContent = 'RECONNECTING...';
+    label.style.color = 'var(--warn)';
+  } else {
+    dot.style.background = 'var(--text3)';
+    dot.style.boxShadow = 'none';
+    label.textContent = 'CONNECTING...';
+    label.style.color = 'var(--text3)';
   }
 }
 
@@ -1882,9 +1923,31 @@ function handleWSEvent(event, payload) {
     case 'leaderboard':
       // Update live leaderboard on login screen
       renderLoginLeaderboard(payload);
-      // Update admin/user leaderboard if logged in
-      if (isAdmin) { refreshLeaderboardFromDB(); renderAdminDashboard(); renderAdminUsers(); }
-      else if (currentUser) { refreshLeaderboardFromDB(); }
+      // FIX #10: update leaderboard data in USERS from WS payload directly (no extra fetch needed)
+      if (payload && Array.isArray(payload)) {
+        payload.forEach(u => {
+          if (USERS[u.username]) {
+            USERS[u.username].score = u.score || 0;
+            USERS[u.username].solved = u.solved || {};
+            USERS[u.username].disqualified = u.disqualified || null;
+            USERS[u.username].locked = u.locked || false;
+            USERS[u.username].lastActive = u.lastActive || null;
+            USERS[u.username].personalDetails = u.personalDetails || null;
+            USERS[u.username].sparedOnce = u.sparedOnce || false;
+          }
+        });
+        // FIX #15: update online count for admin
+        if (isAdmin) {
+          const onlineCount = payload.filter(u => {
+            if (!u.lastActive) return false;
+            return (Date.now() - new Date(u.lastActive).getTime()) < 20000;
+          }).length;
+          const onlineEl = document.getElementById('admin-online-count');
+          if (onlineEl) onlineEl.textContent = onlineCount;
+        }
+      }
+      if (isAdmin) { renderAdminLeaderboard(); renderAdminDashboard(); renderAdminUsers(); }
+      else if (currentUser) { renderUserLeaderboard(); }
       break;
 
     case 'competition_status':
@@ -1979,12 +2042,16 @@ function renderLoginLeaderboard(data) {
   if (!top5.length) { el.innerHTML = '<div style="color:var(--text3);font-size:11px;text-align:center;padding:10px;">No scores yet</div>'; return; }
   const medals = ['🥇','🥈','🥉','4','5'];
   const colors = ['var(--gold)','var(--silver)','var(--bronze)','var(--text2)','var(--text2)'];
-  el.innerHTML = top5.map((u, i) => `
+  el.innerHTML = top5.map((u, i) => {
+    // FIX #10: show real name from personalDetails, fallback to username
+    const displayName = (u.personalDetails && u.personalDetails.name) ? u.personalDetails.name : u.username.toUpperCase();
+    return `
     <div class="llb-row ${i<3?'t'+(i+1):''}">
       <span class="llb-rank" style="color:${colors[i]}">${medals[i]}</span>
-      <span class="llb-name">${u.username.toUpperCase()}</span>
+      <span class="llb-name">${displayName}</span>
       <span class="llb-score">${u.score} pts</span>
-    </div>`).join('');
+    </div>`;
+  }).join('');
 }
 
 // Connect WebSocket immediately
@@ -2072,8 +2139,9 @@ function playBuzzer() {
 }
 
 // ─── LIVE FEED ───
+// FIX #4: removed addLiveEntryDB call here — server logActivity() already broadcasts
+// via WebSocket to all clients. Calling /live-feed from frontend caused duplicate entries.
 function addLiveEntry(msg, type='info') {
-  addLiveEntryDB(msg, type); // ── SYNC LIVE FEED TO MONGODB ──
   const now = new Date();
   const ts = now.toLocaleTimeString('en-IN', {hour:'2-digit',minute:'2-digit',second:'2-digit'});
   liveActivityLog.unshift({ msg, type, ts });
@@ -2390,75 +2458,70 @@ function loginUser() {
   const u = document.getElementById('u-user').value.trim().toLowerCase();
   const p = document.getElementById('u-pass').value;
   const err = document.getElementById('u-err');
+  const btn = document.querySelector('#user-login-form .btn');
 
+  if (!u || !p) {
+    err.style.display = 'block';
+    err.style.color = 'var(--red)';
+    err.textContent = 'Please enter username and password.';
+    return;
+  }
+
+  // FIX #13: loading state
   err.style.display = 'block';
   err.style.color = 'var(--accent)';
-  err.textContent = 'Checking competition status...';
+  err.textContent = '⏳ Authenticating...';
+  if (btn) { btn.disabled = true; btn.textContent = 'AUTHENTICATING...'; }
 
-  fetchCompState()
-    .then(() => {
-      err.style.color = '';
-      err.style.display = 'none';
-      doLoginUser(u, p, err);
-    })
-    .catch(() => {
+  // FIX #1: call /api/login backend — all checks (locked, disqualified, pending) happen server-side
+  fetch(BACKEND + '/api/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: u, password: p })
+  })
+  .then(res => res.json())
+  .then(data => {
+    if (btn) { btn.disabled = false; btn.textContent = 'ACCESS SYSTEM'; }
+    if (!data.success) {
+      err.style.display = 'block';
       err.style.color = 'var(--red)';
-      err.textContent = 'Server is waking up, please try again in 10 seconds...';
-    });
-}
-
-function doLoginUser(u, p, err) {
-  if (!competitionStarted) {
-    err.style.display = 'block';
-    err.textContent = 'Competition has not started yet. Please wait for admin to start.';
-    return;
-  }
-  if (competitionEnded) {
-    err.style.display = 'block';
-    err.textContent = 'Competition has ended. No further logins allowed.';
-    return;
-  }
-  if (USERS[u] && USERS[u].password === p) {
-    if (USERS[u].locked) {
-      err.style.display = 'block';
-      err.textContent = 'Your account is locked. Competition has ended.';
+      err.textContent = data.error || 'Invalid credentials. Try again.';
       return;
     }
-    if (USERS[u].disqualified === 'quit') {
-      err.style.display = 'block';
-      err.textContent = 'You have quit the competition. Login is blocked until the competition ends or admin resets.';
-      return;
-    }
-    if (USERS[u].disqualified === 'pending') {
-      err.style.display = 'block';
-      err.textContent = 'Your account is suspended for cheating. Contact the admin for review.';
-      return;
-    }
-    if (USERS[u].disqualified === 'permanent') {
-      err.style.display = 'block';
-      err.textContent = 'You have been permanently disqualified. You cannot participate.';
-      return;
-    }
-    // ── CHECK FOR DOUBLE LOGIN ──
-    // (handled async - don't block login, just warn)
-    checkSession(u).then(({ active }) => {
-      if (active) {
-        console.warn('[Session] User already logged in on another device');
+    // FIX #3, #7, #8, #11: load all user data directly from login response — no double fetch
+    const ud = data.user;
+    if (USERS[u]) {
+      USERS[u].score = ud.score || 0;
+      USERS[u].solved = ud.solved || {};
+      USERS[u].assignedQuestions = ud.assignedQuestions || {};
+      USERS[u].disqualified = ud.disqualified || null;
+      USERS[u].personalDetails = ud.personalDetails || null;
+      USERS[u].sparedOnce = ud.sparedOnce || false;       // FIX #8
+      USERS[u].wrongAnswers = ud.wrongAnswers || 0;        // FIX #6
+      wrongAnswers = ud.wrongAnswers || 0;                 // restore in-memory counter
+      // FIX #7, #11: resume timer from loginTime stored in DB
+      if (ud.loginTime) {
+        USERS[u].loginTime = new Date(ud.loginTime).getTime();
+        startTime = USERS[u].loginTime;
+      } else {
+        USERS[u].loginTime = Date.now();
+        startTime = USERS[u].loginTime;
+        // Save loginTime to DB for first login
+        fetch(BACKEND + '/save-progress', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: u, assignedQuestions: USERS[u].assignedQuestions, solved: USERS[u].solved, score: USERS[u].score })
+        }).catch(() => {});
       }
-    });
+    }
     currentUser = u;
     isAdmin = false;
-    USERS[u].loginTime = Date.now();
     USERS[u].lastActive = new Date();
-    startSession(u); // ── REGISTER SESSION ──
-    syncUserToDB(u); // sync lastActive to MongoDB
-    startTime = Date.now();
+    startSession(u);
     err.style.display = 'none';
     err.textContent = 'Invalid credentials. Try again.';
     requestFullscreen();
-    // Show personal details if not yet filled
     if (!USERS[u].personalDetails) {
-      // Always clear the form so previous user's data doesn't bleed in
       document.getElementById('pd-name').value  = '';
       document.getElementById('pd-class').value = '';
       document.getElementById('pd-roll').value  = '';
@@ -2470,10 +2533,14 @@ function doLoginUser(u, p, err) {
     } else {
       enterApp();
     }
-  } else {
+  })
+  .catch(() => {
+    if (btn) { btn.disabled = false; btn.textContent = 'ACCESS SYSTEM'; }
+    // FIX #14: clear error message when backend unreachable
     err.style.display = 'block';
-    err.textContent = 'Invalid credentials. Try again.';
-  }
+    err.style.color = 'var(--red)';
+    err.textContent = '❌ Cannot reach server. It may be waking up — try again in 10 seconds.';
+  });
 }
 
 function loginAdmin() {
@@ -2634,7 +2701,8 @@ function syncUserToDB(uname) {
       cheatCount: udata.cheatCount || 0,
       cheatFlag: udata.cheatFlag || null,
       lastActive: udata.lastActive || null,
-      sparedOnce: udata.sparedOnce || false
+      sparedOnce: udata.sparedOnce || false,
+      wrongAnswers: (uname === currentUser ? wrongAnswers : (udata.wrongAnswers || 0)) // FIX #6
     })
   }).catch(() => {});
 }
@@ -2648,24 +2716,10 @@ function addLiveEntryDB(msg, type) {
   }).catch(() => {});
 }
 
-// ── LOAD PROGRESS FROM BACKEND ──
+// FIX #3: loadProgress is now a no-op — all data is loaded directly from /api/login response.
+// Kept as a stub so any existing call sites don't throw errors.
 function loadProgress(callback) {
-  if (!currentUser || isAdmin) { callback(); return; }
-  fetch(BACKEND + '/get-progress?username=' + currentUser)
-    .then(res => res.json())
-    .then(data => {
-      if (data.success) {
-        USERS[currentUser].assignedQuestions = data.assignedQuestions || {};
-        USERS[currentUser].solved = data.solved || {};
-        USERS[currentUser].score = data.score || 0;
-        console.log('[Progress Loaded]', data);
-      }
-      callback();
-    })
-    .catch(err => {
-      console.warn('[Load Progress Failed]', err);
-      callback();
-    });
+  if (callback) callback();
 }
 
 function enterApp() {
@@ -2677,6 +2731,9 @@ function enterApp() {
   if (isAdmin) {
     document.getElementById('quit-btn').style.display = 'none';
     document.getElementById('admin-logout-btn').style.display = 'block';
+    // FIX #15: show online count widget for admin
+    const onlineWrap = document.getElementById('admin-online-wrap');
+    if (onlineWrap) onlineWrap.style.display = 'flex';
     showView('admin-dashboard');
     renderAdminDashboard();
     selectedAssignUser = null;
@@ -2694,24 +2751,25 @@ function enterApp() {
       showDisqualifiedScreen();
       return;
     }
-    wrongAnswers = 0;
+    // FIX #6 #7: wrongAnswers and startTime already restored from /api/login response in loginUser()
+    // wrongAnswers is already set; gameOver and tabSwitchCount reset here
     gameOver = false;
     tabSwitchCount = 0;
-    // ── LOAD PROGRESS THEN START ──
+    // ── LOAD PROGRESS THEN START (loadProgress is now a no-op stub) ──
     loadProgress(() => {
       // ── AUTO-ASSIGN ALL QUESTIONS IF NONE ASSIGNED YET ──
       const udata = USERS[currentUser];
       if (Object.keys(udata.assignedQuestions).length === 0) {
         const allQIds = [1,2,3].flatMap(lvl => QUESTIONS[lvl].map(q => q.id));
         allQIds.forEach(qid => { udata.assignedQuestions[qid] = true; });
-        syncUserToDB(currentUser); // save to MongoDB
+        syncUserToDB(currentUser);
       }
       showView('user-dashboard');
       renderUserDashboard();
       renderRules();
       startTimer();
       startTabWatcher();
-      startHeartbeat(); // ── START HEARTBEAT ──
+      startHeartbeat();
       // ── DELAY FULLSCREEN WATCHER BY 8 SECONDS ──
       setTimeout(() => {
         if (currentUser && !isAdmin && !gameOver) {
@@ -3283,6 +3341,7 @@ function renderAdminLeaderboard() {
       const solved = Object.values(d.solved).filter(x=>x.correct).length;
       const assigned = Object.keys(d.assignedQuestions).length;
       return { user: u, score: d.score, solved, assigned,
+        pd: d.personalDetails,
         l1: `${getSolvedByLevel(u,1)}/${getAssignedByLevel(u,1)}`,
         l2: `${getSolvedByLevel(u,2)}/${getAssignedByLevel(u,2)}`,
         l3: `${getSolvedByLevel(u,3)}/${getAssignedByLevel(u,3)}`,
@@ -3293,10 +3352,13 @@ function renderAdminLeaderboard() {
   tbody.innerHTML = ranked.map((r, i) => {
     const pct = r.assigned ? Math.round(r.solved / r.assigned * 100) : 0;
     const rankClass = i===0?'r1':i===1?'r2':i===2?'r3':'';
+    // FIX #10: show real name, username as sub-label
+    const displayName = (r.pd && r.pd.name) ? r.pd.name : r.user;
+    const subLabel = (r.pd && r.pd.name) ? `<div style="font-size:10px;color:var(--text3);margin-top:2px;">${r.user}</div>` : '';
     return `
     <tr class="lb-row" onclick="showLbUserDetail('${r.user}')" style="cursor:pointer;" title="Click for details">
       <td><span class="lb-rank ${rankClass}">${i+1}</span></td>
-      <td style="font-family:'Orbitron',monospace;font-size:11px;">${r.user}</td>
+      <td style="font-family:'Orbitron',monospace;font-size:11px;">${displayName}${subLabel}</td>
       <td style="color:var(--accent2);font-family:'Orbitron',monospace;font-size:13px;">${r.score}</td>
       <td>${r.solved}</td>
       <td>${r.l1}</td>
@@ -3361,7 +3423,7 @@ function renderUserDashboard() {
 
   document.getElementById('user-stats-row').innerHTML = `
     <div class="stat-card"><div class="label">My Rank</div><div class="val">#${rank}</div></div>
-    <div class="stat-card green"><div class="label">Score</div><div class="val">${udata.score}</div></div>
+    <div class="stat-card green"><div class="label">Score</div><div class="val" id="user-score-display">${udata.score}</div></div>
     <div class="stat-card warn"><div class="label">Assigned</div><div class="val">${assigned}</div></div>
     <div class="stat-card red"><div class="label">Solved</div><div class="val">${solved}</div></div>
   `;
@@ -3489,10 +3551,17 @@ function submitAnswer(qid) {
   const answer = input.value.trim();
   if (!answer) return;
 
+  // FIX #16: Anti-duplicate submission — block if already correctly solved
+  const udata = USERS[currentUser];
+  if (udata.solved[qid]?.correct) {
+    fb.className = 'feedback ok'; fb.style.display = 'block';
+    fb.textContent = '✓ Already solved correctly!';
+    return;
+  }
+
   const q = findQ(qid);
   const correctAnswer = getAnswer(q); // decrypt at submit time
   const correct = answer.toLowerCase() === correctAnswer.toLowerCase();
-  const udata = USERS[currentUser];
 
   if (!udata.solved[qid]?.correct) {
     udata.solved[qid] = { correct, time: new Date(), attempt: answer };
@@ -3525,15 +3594,29 @@ function submitAnswer(qid) {
     showNotif(`✓ Correct! +${q.points} points earned!`);
     const qNum = Object.keys(udata.assignedQuestions).indexOf(qid) + 1;
     addLiveEntry(`${currentUser} solved Question ${qNum} (Lvl ${getLevelForQ(qid)}) — +${q.points} pts`, 'ok');
-    renderUserLeaderboard(); // live leaderboard update (immediate)
-    renderAdminLeaderboard(); // keep admin leaderboard in sync
-    renderAdminDashboard();   // keep admin dashboard in sync
+    // FIX #12: score flash animation
+    const scoreEl = document.getElementById('user-score-display');
+    if (scoreEl) {
+      scoreEl.style.transition = 'color 0.1s';
+      scoreEl.style.color = 'var(--accent2)';
+      scoreEl.style.textShadow = '0 0 16px var(--accent2)';
+      setTimeout(() => {
+        scoreEl.style.color = '';
+        scoreEl.style.textShadow = '';
+      }, 800);
+    }
+    renderUserLeaderboard();
+    renderAdminLeaderboard();
+    renderAdminDashboard();
     setTimeout(() => { showUserLevel(currentUserLevel, null); renderUserDashboard(); }, 600);
   } else {
     playBuzzer();
     wrongAnswers++;
     const remaining = 5 - wrongAnswers;
     addLiveEntry(`${currentUser} gave a wrong answer (${wrongAnswers}/5 wrong)`, 'err');
+    // FIX #6: persist wrongAnswers to MongoDB immediately so it survives refresh
+    USERS[currentUser].wrongAnswers = wrongAnswers;
+    syncUserToDB(currentUser);
     if (wrongAnswers >= 5) {
       fb.className = 'feedback err'; fb.style.display = 'block';
       fb.textContent = 'Incorrect — 5 wrong answers reached. You are disqualified!';
@@ -3552,8 +3635,10 @@ function submitAnswer(qid) {
 // ═══════════════════════════════════════════════════
 // USER LEADERBOARD
 // ═══════════════════════════════════════════════════
+// FIX #2: corrected endpoint from /leaderboard to /api/leaderboard
+// This is now only used as a fallback — WS leaderboard event is the primary update path
 function refreshLeaderboardFromDB() {
-  fetch(BACKEND + '/leaderboard')
+  fetch(BACKEND + '/api/leaderboard')
     .then(res => res.json())
     .then(data => {
       if (data && data.length) {
@@ -3562,6 +3647,8 @@ function refreshLeaderboardFromDB() {
             USERS[item.username].score = item.score;
             USERS[item.username].solved = item.solved || USERS[item.username].solved;
             USERS[item.username].assignedQuestions = item.assignedQuestions || USERS[item.username].assignedQuestions;
+            USERS[item.username].personalDetails = item.personalDetails || USERS[item.username].personalDetails;
+            USERS[item.username].disqualified = item.disqualified !== undefined ? item.disqualified : USERS[item.username].disqualified;
           }
         });
         renderUserLeaderboard();
@@ -3607,7 +3694,8 @@ function renderUserLeaderboard() {
 // ═══════════════════════════════════════════════════
 function startTimer() {
   clearInterval(timerInterval);
-  startTime = Date.now();
+  // FIX #7 #11: use loginTime from DB (set in loginUser) so timer resumes correctly after refresh
+  // startTime is set to USERS[currentUser].loginTime during login
   timerInterval = setInterval(() => {
     if (gameOver) { clearInterval(timerInterval); return; }
     const elapsed = Date.now() - startTime;
@@ -3633,7 +3721,7 @@ function startTimer() {
     }
     if (remaining === 0) {
       clearInterval(timerInterval);
-      triggerGameOver('TIME UP', 'Your 30-minute time limit has expired.', false);
+      triggerGameOver('TIME UP', 'Your 1-hour time limit has expired.', false);
     }
   }, 1000);
 }
@@ -3931,7 +4019,7 @@ function executeReset() {
 // RULES PAGE
 // ═══════════════════════════════════════════════════
 const RULES = [
-  { num:1, icon:'⏱', text:'You will get only <b style="color:var(--accent)">30 minutes</b> to solve questions across all three levels. The timer starts immediately upon login.' },
+  { num:1, icon:'⏱', text:'You will get only <b style="color:var(--accent)">1 hour</b> to solve questions across all three levels. The timer starts immediately upon login.' },
   { num:2, icon:'🏆', text:'There are <b style="color:var(--accent)">3 levels</b> with different point distributions — Level 1 (C): <b style="color:var(--accent2)">50 pts</b> each, Level 2 (Python): <b style="color:var(--warn)">150 pts</b> each, Level 3 (Python Expert): <b style="color:var(--red)">300 pts</b> each.' },
   { num:3, icon:'📊', text:'Solve maximum possible answers to climb the leaderboard. <b style="color:var(--gold)">Only the Top 3 competitors will receive rewards.</b>' },
   { num:4, icon:'🔀', text:'You can attempt questions from <b style="color:var(--accent)">any level in any order</b>. There is no mandatory sequence — choose strategically to maximize your score.' },
