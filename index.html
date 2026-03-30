@@ -110,6 +110,10 @@ body::before {
   0%,100% { border-color: rgba(0,212,255,0.25); box-shadow: none; }
   50% { border-color: rgba(0,212,255,0.6); box-shadow: 0 0 12px rgba(0,212,255,0.15); }
 }
+@keyframes pulse-dot {
+  0%,100% { opacity:1; box-shadow: 0 0 5px var(--accent2); }
+  50% { opacity:0.5; box-shadow: 0 0 2px var(--accent2); }
+}
 .login-main-title {
   font-family: 'Orbitron', monospace;
   font-size: 64px;
@@ -1325,16 +1329,10 @@ input[type="checkbox"]:checked {
     <div class="topbar-brand">HACK<span>&amp;</span>CRACK</div>
     <div class="topbar-nav" id="nav-btns"></div>
     <div class="topbar-right">
-      <!-- FIX #9: WebSocket connection status indicator -->
+      <!-- FIX #9: WebSocket connection status indicator (shown for both, hidden for competitors via JS) -->
       <div style="display:flex;align-items:center;gap:6px;" id="ws-status-wrap">
         <div id="ws-status-dot" style="width:8px;height:8px;border-radius:50%;background:var(--text3);flex-shrink:0;"></div>
         <span id="ws-status-label" style="font-size:10px;letter-spacing:1px;color:var(--text3);">CONNECTING...</span>
-      </div>
-      <!-- FIX #15: admin online count (only shown for admin) -->
-      <div id="admin-online-wrap" style="display:none;align-items:center;gap:6px;background:var(--bg3);border:1px solid var(--border);padding:4px 10px;">
-        <div style="width:7px;height:7px;border-radius:50%;background:var(--accent2);box-shadow:0 0 5px var(--accent2);"></div>
-        <span style="font-size:10px;color:var(--text2);letter-spacing:1px;">ONLINE:</span>
-        <span id="admin-online-count" style="font-family:'Orbitron',monospace;font-size:11px;color:var(--accent2);">0</span>
       </div>
       <div class="user-badge">
         <div class="dot"></div>
@@ -1450,7 +1448,16 @@ input[type="checkbox"]:checked {
 
     <!-- Admin Users -->
     <div class="panel-view" id="view-admin-users">
-      <div class="sec-header"><h2>User Management</h2><div class="line"></div></div>
+      <div class="sec-header">
+        <h2>User Management</h2>
+        <!-- FIX #15: online count shown here in the Users section, next to the heading -->
+        <div id="admin-online-wrap" style="display:flex;align-items:center;gap:6px;background:var(--bg3);border:1px solid rgba(0,255,157,0.25);padding:4px 12px;margin-left:4px;">
+          <div style="width:7px;height:7px;border-radius:50%;background:var(--accent2);box-shadow:0 0 5px var(--accent2);animation:pulse-dot 2s ease infinite;"></div>
+          <span style="font-size:10px;color:var(--text2);letter-spacing:1px;">ONLINE</span>
+          <span id="admin-online-count" style="font-family:'Orbitron',monospace;font-size:12px;color:var(--accent2);font-weight:700;">0</span>
+        </div>
+        <div class="line"></div>
+      </div>
       <div class="table-wrap">
         <table id="users-table">
           <thead><tr><th>User</th><th>Assigned Qs</th><th>Solved</th><th>Score</th><th>Level 1</th><th>Level 2</th><th>Level 3</th><th>Status</th><th>Actions</th></tr></thead>
@@ -1936,15 +1943,8 @@ function handleWSEvent(event, payload) {
             USERS[u.username].sparedOnce = u.sparedOnce || false;
           }
         });
-        // FIX #15: update online count for admin
-        if (isAdmin) {
-          const onlineCount = payload.filter(u => {
-            if (!u.lastActive) return false;
-            return (Date.now() - new Date(u.lastActive).getTime()) < 20000;
-          }).length;
-          const onlineEl = document.getElementById('admin-online-count');
-          if (onlineEl) onlineEl.textContent = onlineCount;
-        }
+        // FIX #15: update online count badge in Users section
+        if (isAdmin) updateAdminOnlineCount(payload);
       }
       if (isAdmin) { renderAdminLeaderboard(); renderAdminDashboard(); renderAdminUsers(); }
       else if (currentUser) { renderUserLeaderboard(); }
@@ -2716,8 +2716,27 @@ function addLiveEntryDB(msg, type) {
   }).catch(() => {});
 }
 
-// FIX #3: loadProgress is now a no-op — all data is loaded directly from /api/login response.
-// Kept as a stub so any existing call sites don't throw errors.
+// FIX #15: Centralised online count updater — called from WS leaderboard event and renderAdminUsers
+function updateAdminOnlineCount(leaderboardPayload) {
+  const el = document.getElementById('admin-online-count');
+  if (!el) return;
+  let count = 0;
+  if (leaderboardPayload && Array.isArray(leaderboardPayload)) {
+    // Count from WS payload (most accurate — just arrived from server)
+    count = leaderboardPayload.filter(u => {
+      if (!u.lastActive) return false;
+      return (Date.now() - new Date(u.lastActive).getTime()) < 20000;
+    }).length;
+  } else {
+    // Fallback: count from in-memory USERS (used when called from renderAdminUsers)
+    count = Object.values(USERS).filter(u =>
+      u.lastActive && (Date.now() - new Date(u.lastActive).getTime()) < 20000
+    ).length;
+  }
+  el.textContent = count;
+}
+
+
 function loadProgress(callback) {
   if (callback) callback();
 }
@@ -2731,9 +2750,7 @@ function enterApp() {
   if (isAdmin) {
     document.getElementById('quit-btn').style.display = 'none';
     document.getElementById('admin-logout-btn').style.display = 'block';
-    // FIX #15: show online count widget for admin
-    const onlineWrap = document.getElementById('admin-online-wrap');
-    if (onlineWrap) onlineWrap.style.display = 'flex';
+    // WS status stays visible for admin
     showView('admin-dashboard');
     renderAdminDashboard();
     selectedAssignUser = null;
@@ -2745,6 +2762,9 @@ function enterApp() {
   } else {
     document.getElementById('quit-btn').style.display = 'block';
     document.getElementById('admin-logout-btn').style.display = 'none';
+    // Hide WS status dot for competitors — they don't need to see it
+    const wsWrap = document.getElementById('ws-status-wrap');
+    if (wsWrap) wsWrap.style.display = 'none';
     const udata = USERS[currentUser];
     // Check if disqualified or pending admin review or quit
     if (udata.disqualified === 'permanent' || udata.disqualified === 'pending' || udata.disqualified === 'quit') {
@@ -3285,7 +3305,7 @@ function renderAdminUsers() {
     const l1s = getSolvedByLevel(uname,1), l1a = getAssignedByLevel(uname,1);
     const l2s = getSolvedByLevel(uname,2), l2a = getAssignedByLevel(uname,2);
     const l3s = getSolvedByLevel(uname,3), l3a = getAssignedByLevel(uname,3);
-    const isOnline = udata.lastActive && (Date.now() - new Date(udata.lastActive).getTime()) < 15000;
+    const isOnline = udata.lastActive && (Date.now() - new Date(udata.lastActive).getTime()) < 20000;
     const disqBadge = udata.disqualified === 'permanent' 
       ? '<span class="badge badge-red" style="margin-left:6px;">DISQ</span>'
       : udata.disqualified === 'pending'
@@ -3307,6 +3327,8 @@ function renderAdminUsers() {
       </td>
     </tr>`;
   }).join('');
+  // FIX #15: update online count every time users table re-renders
+  updateAdminOnlineCount(null);
 }
 
 function quickResetUser(uname) {
