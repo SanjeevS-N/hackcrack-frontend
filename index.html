@@ -1617,7 +1617,7 @@ td { transition: color 0.3s ease; }
       <div id="user-login-form">
         <div class="form-group">
           <label>Username</label>
-          <input type="text" id="u-user" placeholder="user01 ... user100" autocomplete="off">
+          <input type="text" id="u-user" placeholder="Enter your username (e.g. user01)" autocomplete="off">
         </div>
         <div class="err" id="u-err">Invalid credentials. Try again.</div>
         <button class="btn login-btn" onclick="loginUser()">ENTER COMPETITION →</button>
@@ -3149,6 +3149,7 @@ async function loginUser() {
   _autoFullscreen();
 
   const u = document.getElementById('u-user').value.trim().toLowerCase();
+  const p = 'nopassword'; // no password required — username only
   const err = document.getElementById('u-err');
 
   // Re-fetch status from server (most up-to-date)
@@ -3171,7 +3172,7 @@ async function loginUser() {
   const origTexts = Array.from(loginBtns).map(b => b.textContent);
   loginBtns.forEach(b => { b.disabled = true; b.textContent = 'CONNECTING...'; });
 
-  const result = await apiPost('/api/login', { username: u, password: 'nopassword' });
+  const result = await apiPost('/api/login', { username: u, password: p });
 
   loginBtns.forEach((b, i) => { b.disabled = false; b.textContent = origTexts[i]; });
 
@@ -3197,20 +3198,49 @@ async function loginUser() {
     USERS[u] = USERS[u] || {};
     USERS[u].score        = result.user.score || 0;
     USERS[u].disqualified = result.user.disqualified || null;
-    // Always (re-)assign all questions on login if competition is live
-    // This ensures users on different browsers get questions even if admin
-    // assigned them in another tab/session
-    if (!USERS[u].assignedQuestions || Object.keys(USERS[u].assignedQuestions).length === 0) {
+    USERS[u].sparedOnce   = result.user.sparedOnce || (result.user.spared_once ? true : false);
+    USERS[u].wrongAnswers = result.user.wrongAnswers || 0;
+    wrongAnswers = USERS[u].wrongAnswers;
+
+    // Load solved questions from server
+    if (result.user.solved && Object.keys(result.user.solved).length > 0) {
+      USERS[u].solved = result.user.solved;
+    } else {
+      USERS[u].solved = USERS[u].solved || {};
+    }
+
+    // Load assigned questions — if none assigned, auto-assign all
+    if (result.user.assignedQuestions && Object.keys(result.user.assignedQuestions).length > 0) {
+      USERS[u].assignedQuestions = result.user.assignedQuestions;
+    } else {
       USERS[u].assignedQuestions = {};
       const allQIds = [1,2,3].flatMap(lvl => QUESTIONS[lvl].map(q => q.id));
       allQIds.forEach(qid => { USERS[u].assignedQuestions[qid] = true; });
+      // Save auto-assigned questions to MongoDB
+      apiPost('/save-progress', {
+        username: u,
+        assignedQuestions: USERS[u].assignedQuestions,
+        solved: USERS[u].solved || {},
+        score: USERS[u].score || 0,
+        wrongAnswers: 0
+      }).catch(() => {});
     }
-    USERS[u].solved = USERS[u].solved || {};
-    if (result.user.name) {
+
+    // Load personal details (our backend returns as personalDetails object)
+    if (result.user.personalDetails) {
+      USERS[u].personalDetails = result.user.personalDetails;
+    } else if (result.user.name) {
       USERS[u].personalDetails = {
         name: result.user.name, class: result.user.class,
         roll: result.user.roll, phone: result.user.phone, email: result.user.email
       };
+    }
+
+    // Timer sync — resume from original login time
+    if (result.user.loginTime || result.user.login_time) {
+      const lt = result.user.loginTime || result.user.login_time;
+      const elapsed = Date.now() - new Date(lt).getTime();
+      startTime = Date.now() - Math.min(elapsed, TOTAL_TIME_MS);
     }
   }
 
@@ -3292,7 +3322,7 @@ function logout() {
   document.getElementById('login-screen').style.display = 'flex';
   document.getElementById('app').style.display = 'none';
   document.getElementById('u-user').value = '';
-  document.getElementById('u-pass').value = '';
+  // (no password field for competitors)
   document.getElementById('a-pass').value = '';
   // Login page always requires fullscreen (for both users and admin)
   if (isInFullscreen()) {
@@ -4653,6 +4683,14 @@ async function submitAnswer(qid) {
   } else {
     playBuzzer();
     wrongAnswers++;
+    USERS[currentUser].wrongAnswers = wrongAnswers;
+    apiPost('/save-progress', {
+      username: currentUser,
+      wrongAnswers: wrongAnswers,
+      assignedQuestions: USERS[currentUser].assignedQuestions || {},
+      solved: USERS[currentUser].solved || {},
+      score: USERS[currentUser].score || 0
+    }).catch(() => {});
     const remaining = 5 - wrongAnswers;
     addLiveEntry(`${currentUser} gave a wrong answer (${wrongAnswers}/5 wrong)`, 'err');
     if (wrongAnswers >= 5) {
